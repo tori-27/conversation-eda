@@ -21,7 +21,7 @@ install: ## Install Node (pnpm) and Python (uv) dependencies; create .env if mis
 	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example")
 
 dev: ## Run the conversations service (NestJS) in watch mode
-	pnpm --filter @conversations-eda/conversations start:dev
+	pnpm --filter @conversations-eda/conversations-api start:dev
 
 lint: ## Lint TS (eslint + prettier --check) and Python (ruff)
 	pnpm lint

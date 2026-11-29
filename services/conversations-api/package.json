@@ -1,5 +1,5 @@
 {
-  "name": "@conversations-eda/conversations",
+  "name": "@conversations-eda/conversations-api",
   "version": "0.0.1",
   "private": true,
   "license": "UNLICENSED",
@@ -13,6 +13,7 @@
     "test": "NODE_OPTIONS='--experimental-vm-modules --no-warnings=ExperimentalWarning' jest"
   },
   "dependencies": {
+    "@confluentinc/kafka-javascript": "^1.11.0",
     "@nestjs/common": "^12.4.0",
     "@nestjs/core": "^12.4.0",
     "@nestjs/platform-express": "^12.4.0",

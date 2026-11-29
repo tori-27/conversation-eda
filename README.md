@@ -11,7 +11,7 @@ Tools in `tools/` inject faults (`chaos`) and verify end-to-end invariants (`che
 ## Layout
 
 ```
-services/conversations/    NestJS service (domain / application / infrastructure / relay)
+services/conversations-api/    NestJS service (domain / application / infrastructure / relay)
 consumers/agent-dashboard/ TypeScript consumer
 consumers/analytics/       Python consumer (uv + ruff)
 tools/chaos/               fault injection
@@ -62,7 +62,7 @@ ESLint forbids these imports in any `**/domain/**` file: `@nestjs/*`, `pg`, `kys
 `infrastructure/`.
 
 <!--
-Example violation — services/conversations/src/conversations/domain/conversation.ts:
+Example violation — services/conversations-api/src/conversations/domain/conversation.ts:
 
   import { Injectable } from '@nestjs/common';
   import { PgConversationRepo } from '../infrastructure/pg-conversation.repo';
