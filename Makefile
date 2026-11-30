@@ -2,7 +2,7 @@
 -include .env
 
 KAFKA_TOPIC ?= conversations.events
-DATABASE_URL ?= postgres://app:app@localhost:5432/conversations
+DATABASE_URL ?= postgres://app:3579@localhost:5432/conversations
 COMPOSE ?= docker compose
 ANALYTICS_DIR := consumers/analytics
 UV := uv --directory $(ANALYTICS_DIR)
@@ -56,5 +56,5 @@ psql: ## Open psql inside the postgres container
 	$(COMPOSE) exec postgres psql "$(DATABASE_URL)"
 
 topic-create: ## Create the Kafka topic $(KAFKA_TOPIC) (6 partitions)
-	$(COMPOSE) exec kafka kafka-topics.sh --bootstrap-server localhost:9092 \
-		--create --topic $(KAFKA_TOPIC) --partitions 6 --replication-factor 1
+	$(COMPOSE) exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 \
+		--create --if-not-exists --topic $(KAFKA_TOPIC) --partitions 6 --replication-factor 1
