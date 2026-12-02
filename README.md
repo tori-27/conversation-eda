@@ -79,8 +79,8 @@ Example violation — services/conversations-api/src/conversations/domain/conver
 
 ## Roadmap
 
-- [ ] 0. Infrastructure: Postgres, Kafka, Kafka Connect via docker compose
-- [ ] 1. Naive CRUD, reproducing dual-write and race-condition bugs
+- [+] 0. Infrastructure: Postgres, Kafka, Kafka Connect via docker compose
+- [+] 1. Naive CRUD, reproducing dual-write and race-condition bugs
 - [ ] 2. Aggregate with optimistic locking
 - [ ] 3. Transactional outbox and polling relay
 - [ ] 4. Debezium outbox event router
