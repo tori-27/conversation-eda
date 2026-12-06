@@ -36,6 +36,42 @@ services:
       KAFKA_CLUSTERS_0_KAFKACONNECT_0_NAME: debezium
       KAFKA_CLUSTERS_0_KAFKACONNECT_0_ADDRESS: http://connect:8083
 
+  # Observability: make obs-up (Prometheus :9090, Grafana :3001)
+  prometheus:
+    profiles: ['obs']
+    image: prom/prometheus:v2.55.1
+    ports: ['9090:9090']
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    extra_hosts:
+      - 'host.docker.internal:host-gateway' # reach the Nest service running on the host
+
+  kafka-exporter:
+    profiles: ['obs']
+    image: danielqsj/kafka-exporter:v1.8.0
+    command: ['--kafka.server=kafka:29092']
+    restart: on-failure # Kafka may not be ready on the first try
+    depends_on: [kafka]
+
+  pushgateway: # receives results of batch jobs (tools/checker)
+    profiles: ['obs']
+    image: prom/pushgateway:v1.10.0
+    ports: ['9091:9091']
+
+  grafana:
+    profiles: ['obs']
+    image: grafana/grafana:11.3.1
+    ports: ['3001:3000'] # 3000 is taken by the Nest service
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: 'true' # local only: no login
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: 'true'
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/conversations-phase1.json
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [prometheus, postgres]
+
   connect: # фаза 4: docker compose --profile cdc up
     profiles: ['cdc']
     image: quay.io/debezium/connect:2.7

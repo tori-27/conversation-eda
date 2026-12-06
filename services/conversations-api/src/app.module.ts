@@ -5,6 +5,7 @@ import { ConversationsModule } from './conversations/conversations.module.js';
 import { HealthController } from './health/health.controller.js';
 import { DatabaseModule } from './infrastructure/database/database.module.js';
 import { KafkaModule } from './infrastructure/kafka/kafka.module.js';
+import { MetricsModule } from './infrastructure/metrics/metrics.module.js';
 
 @Module({})
 export class AppModule {
@@ -15,6 +16,7 @@ export class AppModule {
         ConfigModule.forRoot(config),
         DatabaseModule,
         KafkaModule,
+        MetricsModule,
         ConversationsModule,
       ],
       controllers: [HealthController],

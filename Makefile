@@ -8,7 +8,7 @@ ANALYTICS_DIR := consumers/analytics
 UV := uv --directory $(ANALYTICS_DIR)
 
 .DEFAULT_GOAL := help
-.PHONY: help install dev lint format typecheck test check up down logs psql topic-create
+.PHONY: help install dev lint format typecheck test check up down logs psql topic-create obs-up obs-down chaos checker
 
 help: ## List available targets
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z0-9_-]+:.*?## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -46,8 +46,8 @@ check: lint typecheck test ## Lint + typecheck + test (TS) and ruff (Python)
 up: ## Start infrastructure containers in the background
 	$(COMPOSE) up -d
 
-down: ## Stop and remove infrastructure containers
-	$(COMPOSE) down
+down: ## Stop and remove infrastructure containers (including observability)
+	$(COMPOSE) --profile obs down
 
 logs: ## Follow logs of infrastructure containers
 	$(COMPOSE) logs -f
@@ -58,3 +58,17 @@ psql: ## Open psql inside the postgres container
 topic-create: ## Create the Kafka topic $(KAFKA_TOPIC) (6 partitions)
 	$(COMPOSE) exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 \
 		--create --if-not-exists --topic $(KAFKA_TOPIC) --partitions 6 --replication-factor 1
+
+obs-up: ## Start Prometheus, Kafka exporter and Grafana (http://localhost:3001)
+	$(COMPOSE) --profile obs up -d
+
+obs-down: ## Stop the observability containers only
+	$(COMPOSE) --profile obs stop prometheus kafka-exporter pushgateway grafana
+
+## --- Experiments -----------------------------------------------------------
+
+chaos: ## Load the API with concurrent writers (ARGS="--conversations 200 --rounds 3 --writers 2 --seed 42")
+	pnpm --filter @conversations-eda/chaos start $(ARGS)
+
+checker: ## Compare Postgres with Kafka (RUN_ID=<id from chaos>; empty = all conversations)
+	RUN_ID=$(RUN_ID) pnpm --filter @conversations-eda/checker start

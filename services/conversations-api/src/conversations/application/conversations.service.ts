@@ -6,6 +6,7 @@ import { APP_CONFIG } from '../../config/config.module.js';
 import type { AppConfig } from '../../config/env.js';
 import { PG_POOL } from '../../infrastructure/database/database.module.js';
 import { KafkaProducerService } from '../../infrastructure/kafka/kafka-producer.service.js';
+import { MetricsService } from '../../infrastructure/metrics/metrics.service.js';
 import type { ConversationStatus } from '../domain/conversation-status.js';
 import type {
   ConversationDto,
@@ -56,11 +57,23 @@ export class ConversationsService {
     @Inject(PG_POOL) private readonly pool: pg.Pool,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly producer: KafkaProducerService,
-  ) {}
+    private readonly metrics: MetricsService,
+  ) {
+    // Start every series at 0, so increase() in Prometheus sees the first event too.
+    for (const type of EVENT_TYPES) {
+      metrics.eventsPublished.inc({ type }, 0);
+      metrics.phantomEvents.inc({ type }, 0);
+    }
+    for (const op of ['create', 'update'] as const) {
+      for (const outcome of ['commit', 'rollback'] as const) {
+        metrics.transactions.inc({ op, outcome }, 0);
+      }
+    }
+  }
 
   async create(body: CreateConversationDto): Promise<Conversation> {
     const id = randomUUID();
-    return this.inTransaction(async (client) => {
+    return this.inTransaction('create', async (client, published) => {
       const {
         rows: [row],
       } = await client.query<ConversationRow>(
@@ -77,7 +90,7 @@ export class ConversationsService {
         ],
       );
       const after = toConversation(row!);
-      await this.publish(id, {
+      await this.publish(published, id, {
         type: 'ConversationOpened',
         conversationId: id,
         after,
@@ -99,7 +112,7 @@ export class ConversationsService {
   }
 
   async update(id: string, body: ConversationDto): Promise<Conversation> {
-    return this.inTransaction(async (client) => {
+    return this.inTransaction('update', async (client, published) => {
       const {
         rows: [beforeRow],
       } = await client.query<ConversationRow>(
@@ -110,6 +123,22 @@ export class ConversationsService {
         throw new NotFoundException(`Conversation ${id} not found`);
 
       await sleep(this.config.RACE_DELAY_MS); // bug 1: wider race window
+
+      // Observation probe only, it does not prevent the bug: lock the row and check
+      // whether someone committed a change since our SELECT. If so, the UPDATE below
+      // overwrites a write we never saw. Our UPDATE would take this lock anyway.
+      const {
+        rows: [current],
+      } = await client.query<Pick<ConversationRow, 'updated_at'>>(
+        'SELECT updated_at FROM conversations WHERE id = $1 FOR UPDATE',
+        [id],
+      );
+      if (
+        current &&
+        current.updated_at.getTime() !== beforeRow.updated_at.getTime()
+      ) {
+        this.metrics.lostUpdates.inc();
+      }
 
       const {
         rows: [afterRow],
@@ -131,7 +160,7 @@ export class ConversationsService {
       const before = toConversation(beforeRow);
       const after = toConversation(afterRow!);
 
-      await this.publish(id, {
+      await this.publish(published, id, {
         type: guessEventType(before, after), // bug 3
         conversationId: id,
         before,
@@ -142,36 +171,62 @@ export class ConversationsService {
     });
   }
 
-  private async publish(key: string, event: Record<string, unknown>) {
+  private async publish(
+    published: string[],
+    key: string,
+    event: { type: string } & Record<string, unknown>,
+  ) {
     const jitter = Math.random() * this.config.PUBLISH_JITTER_MS;
     if (jitter > 0) await sleep(jitter);
     await this.producer.publish(this.config.KAFKA_TOPIC, key, {
       ...event,
       occurredAt: new Date().toISOString(),
     });
+    published.push(event.type);
+    this.metrics.eventsPublished.inc({ type: event.type });
   }
 
   private maybeFail() {
     if (Math.random() < this.config.FAIL_RATE) throw new Error('boom');
   }
 
+  /**
+   * `published` collects the types of events sent to Kafka inside this transaction.
+   * If the transaction then rolls back, those events are phantoms (bug 2).
+   */
   private async inTransaction<T>(
-    fn: (client: pg.PoolClient) => Promise<T>,
+    op: 'create' | 'update',
+    fn: (client: pg.PoolClient, published: string[]) => Promise<T>,
   ): Promise<T> {
     const client = await this.pool.connect();
+    const published: string[] = [];
     try {
       await client.query('BEGIN');
-      const result = await fn(client);
+      const result = await fn(client, published);
       await client.query('COMMIT');
+      this.metrics.transactions.inc({ op, outcome: 'commit' });
       return result;
     } catch (e) {
       await client.query('ROLLBACK');
+      this.metrics.transactions.inc({ op, outcome: 'rollback' });
+      for (const type of published) this.metrics.phantomEvents.inc({ type });
       throw e;
     } finally {
       client.release();
     }
   }
 }
+
+const EVENT_TYPES = [
+  'ConversationOpened',
+  'ConversationSolved',
+  'ConversationClosed',
+  'ConversationReopened',
+  'ConversationWaiting',
+  'ConversationAssigned',
+  'ConversationRequeued',
+  'ConversationUpdated',
+] as const;
 
 function guessEventType(before: Conversation, after: Conversation): string {
   if (before.status !== after.status) {

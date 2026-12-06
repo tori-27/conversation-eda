@@ -1,5 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
+import { httpMetricsMiddleware } from './infrastructure/metrics/http-metrics.middleware.js';
+import { MetricsService } from './infrastructure/metrics/metrics.service.js';
 import {
   ConfigValidationError,
   loadConfig,
@@ -24,6 +26,7 @@ async function bootstrap(): Promise<void> {
   const config = loadConfigOrExit();
   const app = await NestFactory.create(AppModule.forRoot(config));
   app.enableShutdownHooks();
+  app.use(httpMetricsMiddleware(app.get(MetricsService)));
   await app.listen(config.PORT);
 }
 

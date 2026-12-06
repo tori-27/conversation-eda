@@ -1,0 +1,25 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  # The Nest service runs on the host (make dev), not in Docker.
+  - job_name: conversations-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['host.docker.internal:3000']
+
+  # Topic offsets per partition, consumer-group lag.
+  - job_name: kafka-exporter
+    static_configs:
+      - targets: ['kafka-exporter:9308']
+
+  # Results pushed by tools/checker. honor_labels keeps job="checker" from the push.
+  - job_name: pushgateway
+    honor_labels: true
+    static_configs:
+      - targets: ['pushgateway:9091']
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']
