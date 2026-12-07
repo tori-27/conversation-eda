@@ -1,0 +1,48 @@
+checker: scope run 42-mxdq3wyz
+
+Read 200 rows from Postgres, 1400 events from Kafka.
+Conversations seen (in either place): 200
+
+  DIVERGED                  178 of 200  (89.0%)
+    missing-row             0   phantom create: events, no row
+    missing-events          0   row, but no event ever published (lost create)
+    snapshot-mismatch       72   last event's state != row, of which:
+      final-state-not-last    72   row's state was published, then something else (phantom / reorder)
+      final-state-unpublished 0   row's state never published (lost event)
+    typed-divergence        174   a by-type consumer ends != row
+
+  Evidence in the event log:
+    lost updates            459 events in 188 conversations  (wrote back a value another write changed)
+    out of order            1 events in 1 conversations  (event before the one it was based on)
+    broken chain            771 events in 200 conversations  (before != previous after)
+
+Examples:
+  25f2fe0b-0905-446c-91a4-e08924bdd513  [snapshot-mismatch, typed-divergence (final-state-not-last)]
+    events:        ConversationOpened → ConversationUpdated → ConversationRequeued → ConversationWaiting → ConversationWaiting → ConversationReopened → ConversationAssigned
+    postgres:      OPEN/∅/billing  @2026-12-07T20:29:00.856Z
+    last after:    WAITING/a4/billing  @2026-12-07T20:29:00.856Z
+    typed replay:  OPEN/a4/billing   (status/agent/queue)
+  a5ac3e70-e36b-4232-bb7d-771e6d9aad38  [snapshot-mismatch, typed-divergence (final-state-not-last)]
+    events:        ConversationOpened → ConversationSolved → ConversationUpdated → ConversationRequeued → ConversationUpdated → ConversationRequeued → ConversationSolved
+    postgres:      OPEN/∅/support  @2026-12-07T20:29:01.255Z
+    last after:    SOLVED/∅/∅  @2026-12-07T20:29:01.255Z
+    typed replay:  SOLVED/∅/support   (status/agent/queue)
+  d43f3cab-05a6-4bc2-94d5-5e7eae7fcf92  [snapshot-mismatch, typed-divergence (final-state-not-last)]
+    events:        ConversationOpened → ConversationRequeued → ConversationAssigned → ConversationRequeued → ConversationSolved → ConversationSolved → ConversationRequeued
+    postgres:      SOLVED/a5/billing  @2026-12-07T20:29:00.388Z
+    last after:    OPEN/a5/∅  @2026-12-07T20:29:00.388Z
+    typed replay:  SOLVED/a5/∅   (status/agent/queue)
+  78e8738d-880f-4c84-aac3-dab6be00fa24  [typed-divergence]
+    events:        ConversationOpened → ConversationRequeued → ConversationAssigned → ConversationAssigned → ConversationAssigned → ConversationAssigned → ConversationAssigned
+    postgres:      OPEN/a4/∅  @2026-12-07T20:29:00.406Z
+    last after:    OPEN/a4/∅  @2026-12-07T20:29:00.406Z
+    typed replay:  OPEN/a4/support   (status/agent/queue)
+  aab6ff64-eed8-4295-b304-067d97b19e07  [typed-divergence]
+    events:        ConversationOpened → ConversationWaiting → ConversationUpdated → ConversationAssigned → ConversationUpdated → ConversationUpdated → ConversationAssigned
+    postgres:      OPEN/a1/∅  @2026-12-07T20:29:01.283Z
+    last after:    OPEN/a1/∅  @2026-12-07T20:29:01.283Z
+    typed replay:  WAITING/a1/∅   (status/agent/queue)
+
+Wrote /Users/dmytroposlavskyi/Workstation/learning/EDA/conversation-eda/docs/baseline/phase1/06-after-commit-jitter.checker.json
+
+Pushed to http://localhost:9091 (Grafana: "Checker" row).

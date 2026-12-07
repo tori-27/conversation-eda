@@ -1,0 +1,13 @@
+{
+  "scenario": "06-after-commit-jitter",
+  "writers": 2,
+  "knobs": "PUBLISH_MODE=after_commit PUBLISH_JITTER_MS=50",
+  "runId": "42-mxdq3wyz",
+  "phantomEvents": 0,
+  "lostEvents": 0,
+  "serverLostUpdates": 599,
+  "rollbacks": 0,
+  "commits": 1400,
+  "eventsPublished": 1400,
+  "http5xx": 0
+}

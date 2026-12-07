@@ -45,6 +45,23 @@ Run `make help` to see every target. `up`, `down`, `logs`, `psql` and `topic-cre
 `docker compose`. They need a `docker-compose.yml` with `postgres` and `kafka` services,
 which is not written yet.
 
+## Measuring correctness (before / after a phase)
+
+```bash
+make up && make topic-create && make obs-up   # Grafana: http://localhost:3001
+make baseline LABEL=phase1                    # fixed scenario matrix → docs/baseline/phase1/
+```
+
+`make baseline` builds the service, then for every scenario starts its own instance on :3002
+with its own fault settings, drives it with `chaos`, judges Postgres against Kafka with
+`checker`, and saves the numbers, logs and a Grafana screenshot. Phase 1 numbers:
+[docs/baseline/phase1](docs/baseline/phase1/README.md). Single runs:
+`make chaos ARGS="--seed 42"`, then `make checker RUN_ID=<id>`.
+
+Fault-injection settings (`.env`): `RACE_DELAY_MS`, `FAIL_RATE`, `PUBLISH_JITTER_MS` and
+`PUBLISH_MODE` (`before_commit` | `after_commit`: send events inside the transaction, or
+after `COMMIT`).
+
 ## Configuration
 
 Every package reads the root `.env`. The service validates it with zod at startup and exits

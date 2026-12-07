@@ -1,0 +1,19 @@
+{
+  "runId": "42-mxdq4cdm",
+  "rowsRead": 200,
+  "eventsRead": 938,
+  "checked": 200,
+  "diverged": 172,
+  "missingRow": 0,
+  "missingEvents": 40,
+  "snapshotMismatch": 28,
+  "finalStateNotLast": 0,
+  "finalStateUnpublished": 28,
+  "typedDivergence": 128,
+  "brokenChainConversations": 158,
+  "brokenChainEvents": 356,
+  "lostUpdateConversations": 134,
+  "lostUpdateEvents": 205,
+  "outOfOrderConversations": 0,
+  "outOfOrderEvents": 0
+}

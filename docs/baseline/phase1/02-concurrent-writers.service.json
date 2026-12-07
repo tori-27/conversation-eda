@@ -1,0 +1,13 @@
+{
+  "scenario": "02-concurrent-writers",
+  "writers": 2,
+  "knobs": "none",
+  "runId": "42-mxdq1yfg",
+  "phantomEvents": 0,
+  "lostEvents": 0,
+  "serverLostUpdates": 571,
+  "rollbacks": 0,
+  "commits": 1400,
+  "eventsPublished": 1400,
+  "http5xx": 0
+}

@@ -8,11 +8,15 @@
  *   - snapshot-mismatch  the last event's `after` differs from the row (phantom update)
  *   - typed-divergence   a consumer that applies events by type ends in a different
  *                        state than the row (lost updates, guessed event types)
- * plus "broken chain" evidence: an event whose `before` is not the previous `after`.
+ * plus per-event evidence:
+ *   - broken chain   an event whose `before` is not the previous `after` (stale read)
+ *   - lost update    a stale event that wrote back a value the previous write changed
+ *   - out of order   an event that sits before the event it was computed from
  *
- * Usage: make checker [RUN_ID=<id printed by chaos>]
+ * Usage: make checker [RUN_ID=<id printed by chaos>] [ARGS="--out result.json"]
  * Pushes the summary to the Prometheus Pushgateway, so Grafana shows it.
  */
+import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import pg from 'pg';
 import {
@@ -27,6 +31,7 @@ const { values: args } = parseArgs({
   options: {
     'run-id': { type: 'string', default: process.env.RUN_ID ?? '' },
     examples: { type: 'string', default: '5' },
+    out: { type: 'string' }, // also write the summary as JSON (used by make baseline)
   },
 });
 
@@ -116,7 +121,7 @@ function explain(v: Verdict): string {
   const s = (x?: Pick<State, 'status' | 'agentId' | 'queue'> | null) =>
     x ? `${x.status}/${x.agentId ?? '∅'}/${x.queue ?? '∅'}` : 'none';
   return [
-    `  ${v.id}  [${v.reasons.join(', ')}]`,
+    `  ${v.id}  [${v.reasons.join(', ')}${v.mismatchKind ? ` (${v.mismatchKind})` : ''}]`,
     `    events:        ${v.eventTypes.join(' → ') || 'none'}`,
     `    postgres:      ${s(v.row)}${v.row ? `  @${v.row.updatedAt}` : ''}`,
     `    last after:    ${s(v.lastAfter)}${v.lastAfter ? `  @${v.lastAfter.updatedAt}` : ''}`,
@@ -161,31 +166,69 @@ async function main() {
   const diverged = verdicts.filter((v) => v.reasons.length > 0);
   const by = (r: Verdict['reasons'][number]) =>
     verdicts.filter((v) => v.reasons.includes(r)).length;
-  const chainConvs = verdicts.filter((v) => v.brokenChainEvents > 0).length;
-  const chainEvents = verdicts.reduce((n, v) => n + v.brokenChainEvents, 0);
+  const sum = (f: (v: Verdict) => number) =>
+    verdicts.reduce((n, v) => n + f(v), 0);
+  const having = (f: (v: Verdict) => number) =>
+    verdicts.filter((v) => f(v) > 0).length;
+  const kind = (k: Verdict['mismatchKind']) =>
+    verdicts.filter((v) => v.mismatchKind === k).length;
 
   const n = ids.size;
+  const summary = {
+    runId: RUN_ID || 'all',
+    rowsRead: rows.size,
+    eventsRead: total,
+    checked: n,
+    diverged: diverged.length,
+    missingRow: by('missing-row'),
+    missingEvents: by('missing-events'),
+    snapshotMismatch: by('snapshot-mismatch'),
+    finalStateNotLast: kind('final-state-not-last'),
+    finalStateUnpublished: kind('final-state-unpublished'),
+    typedDivergence: by('typed-divergence'),
+    brokenChainConversations: having((v) => v.brokenChainEvents),
+    brokenChainEvents: sum((v) => v.brokenChainEvents),
+    lostUpdateConversations: having((v) => v.lostUpdateEvents),
+    lostUpdateEvents: sum((v) => v.lostUpdateEvents),
+    outOfOrderConversations: having((v) => v.outOfOrderEvents),
+    outOfOrderEvents: sum((v) => v.outOfOrderEvents),
+  };
+  const s = summary;
+
   console.log(
-    `\nRead ${rows.size} rows from Postgres, ${total} events from Kafka.`,
+    `\nRead ${s.rowsRead} rows from Postgres, ${s.eventsRead} events from Kafka.`,
   );
   console.log(`Conversations seen (in either place): ${n}\n`);
   console.log(
-    `  DIVERGED                ${diverged.length} of ${n}  (${pct(diverged.length, n)})`,
+    `  DIVERGED                  ${s.diverged} of ${n}  (${pct(s.diverged, n)})`,
   );
   console.log(
-    `    missing-row           ${by('missing-row')}   phantom create: events, no row`,
+    `    missing-row             ${s.missingRow}   phantom create: events, no row`,
   );
   console.log(
-    `    missing-events        ${by('missing-events')}   row, but no event ever published`,
+    `    missing-events          ${s.missingEvents}   row, but no event ever published (lost create)`,
   );
   console.log(
-    `    snapshot-mismatch     ${by('snapshot-mismatch')}   last event's state != row`,
+    `    snapshot-mismatch       ${s.snapshotMismatch}   last event's state != row, of which:`,
   );
   console.log(
-    `    typed-divergence      ${by('typed-divergence')}   a by-type consumer ends != row`,
+    `      final-state-not-last    ${s.finalStateNotLast}   row's state was published, then something else (phantom / reorder)`,
   );
   console.log(
-    `  broken event chain      ${chainConvs} conversations, ${chainEvents} events  (before != previous after)`,
+    `      final-state-unpublished ${s.finalStateUnpublished}   row's state never published (lost event)`,
+  );
+  console.log(
+    `    typed-divergence        ${s.typedDivergence}   a by-type consumer ends != row`,
+  );
+  console.log(`\n  Evidence in the event log:`);
+  console.log(
+    `    lost updates            ${s.lostUpdateEvents} events in ${s.lostUpdateConversations} conversations  (wrote back a value another write changed)`,
+  );
+  console.log(
+    `    out of order            ${s.outOfOrderEvents} events in ${s.outOfOrderConversations} conversations  (event before the one it was based on)`,
+  );
+  console.log(
+    `    broken chain            ${s.brokenChainEvents} events in ${s.brokenChainConversations} conversations  (before != previous after)`,
   );
 
   const examples = diverged.slice(0, Number(args.examples));
@@ -194,17 +237,28 @@ async function main() {
     for (const v of examples) console.log(explain(v));
   }
 
+  if (args.out) {
+    writeFileSync(args.out, JSON.stringify(summary, null, 2) + '\n');
+    console.log(`\nWrote ${args.out}`);
+  }
+
   await push({
     checker_conversations_checked: n,
-    checker_conversations_diverged: diverged.length,
-    checker_missing_rows: by('missing-row'),
-    checker_missing_events: by('missing-events'),
-    checker_snapshot_mismatch: by('snapshot-mismatch'),
-    checker_typed_divergence: by('typed-divergence'),
-    checker_broken_chain_conversations: chainConvs,
-    checker_broken_chain_events: chainEvents,
-    checker_rows_read: rows.size,
-    checker_events_read: total,
+    checker_conversations_diverged: s.diverged,
+    checker_missing_rows: s.missingRow,
+    checker_missing_events: s.missingEvents,
+    checker_snapshot_mismatch: s.snapshotMismatch,
+    checker_final_state_not_last: s.finalStateNotLast,
+    checker_final_state_unpublished: s.finalStateUnpublished,
+    checker_typed_divergence: s.typedDivergence,
+    checker_broken_chain_conversations: s.brokenChainConversations,
+    checker_broken_chain_events: s.brokenChainEvents,
+    checker_lost_update_conversations: s.lostUpdateConversations,
+    checker_lost_update_events: s.lostUpdateEvents,
+    checker_out_of_order_conversations: s.outOfOrderConversations,
+    checker_out_of_order_events: s.outOfOrderEvents,
+    checker_rows_read: s.rowsRead,
+    checker_events_read: s.eventsRead,
     checker_last_run_timestamp_seconds: Math.floor(Date.now() / 1000),
   });
 }

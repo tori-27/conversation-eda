@@ -1,0 +1,13 @@
+{
+  "scenario": "04-before-commit-fail",
+  "writers": 2,
+  "knobs": "PUBLISH_MODE=before_commit FAIL_RATE=0.2",
+  "runId": "42-mxdq2yb0",
+  "phantomEvents": 237,
+  "lostEvents": 0,
+  "serverLostUpdates": 364,
+  "rollbacks": 237,
+  "commits": 929,
+  "eventsPublished": 1166,
+  "http5xx": 237
+}

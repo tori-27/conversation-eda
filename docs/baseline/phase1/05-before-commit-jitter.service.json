@@ -1,0 +1,13 @@
+{
+  "scenario": "05-before-commit-jitter",
+  "writers": 2,
+  "knobs": "PUBLISH_MODE=before_commit PUBLISH_JITTER_MS=50",
+  "runId": "42-mxdq3dme",
+  "phantomEvents": 0,
+  "lostEvents": 0,
+  "serverLostUpdates": 587,
+  "rollbacks": 0,
+  "commits": 1400,
+  "eventsPublished": 1400,
+  "http5xx": 0
+}

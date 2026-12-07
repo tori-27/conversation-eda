@@ -47,8 +47,13 @@ const toConversation = (r: ConversationRow): Conversation => ({
  * Phase 1: deliberately naive CRUD.
  * Known bugs (on purpose, see README roadmap):
  *  1. Lost update: SELECT without FOR UPDATE + RACE_DELAY_MS widens the race window.
- *  2. Dual write: the event is sent to Kafka before COMMIT, so FAIL_RATE can leave
- *     an event in Kafka for a change that never reached the database.
+ *  2. Dual write. Where it breaks depends on PUBLISH_MODE:
+ *     - before_commit (default): the event is sent before COMMIT, so FAIL_RATE can
+ *       leave an event in Kafka for a change that never reached the database (phantom).
+ *     - after_commit: the event is sent after COMMIT, so FAIL_RATE ("crash" between
+ *       COMMIT and send) leaves a change in the database that Kafka never hears of
+ *       (lost event). The row lock is already released when we send, so two
+ *       concurrent updates can reach Kafka in the opposite order (PUBLISH_JITTER_MS).
  *  3. The event type is guessed by diffing rows ("the client works with events").
  */
 @Injectable()
@@ -63,6 +68,7 @@ export class ConversationsService {
     for (const type of EVENT_TYPES) {
       metrics.eventsPublished.inc({ type }, 0);
       metrics.phantomEvents.inc({ type }, 0);
+      metrics.lostEvents.inc({ type }, 0);
     }
     for (const op of ['create', 'update'] as const) {
       for (const outcome of ['commit', 'rollback'] as const) {
@@ -73,7 +79,7 @@ export class ConversationsService {
 
   async create(body: CreateConversationDto): Promise<Conversation> {
     const id = randomUUID();
-    return this.inTransaction('create', async (client, published) => {
+    return this.inTransaction('create', async (client, emit) => {
       const {
         rows: [row],
       } = await client.query<ConversationRow>(
@@ -90,12 +96,7 @@ export class ConversationsService {
         ],
       );
       const after = toConversation(row!);
-      await this.publish(published, id, {
-        type: 'ConversationOpened',
-        conversationId: id,
-        after,
-      });
-      this.maybeFail();
+      await emit(id, { type: 'ConversationOpened', conversationId: id, after });
       return after;
     });
   }
@@ -112,7 +113,7 @@ export class ConversationsService {
   }
 
   async update(id: string, body: ConversationDto): Promise<Conversation> {
-    return this.inTransaction('update', async (client, published) => {
+    return this.inTransaction('update', async (client, emit) => {
       const {
         rows: [beforeRow],
       } = await client.query<ConversationRow>(
@@ -160,30 +161,24 @@ export class ConversationsService {
       const before = toConversation(beforeRow);
       const after = toConversation(afterRow!);
 
-      await this.publish(published, id, {
+      await emit(id, {
         type: guessEventType(before, after), // bug 3
         conversationId: id,
         before,
         after,
       });
-      this.maybeFail(); // bug 2: event is out, commit is not
       return after;
     });
   }
 
-  private async publish(
-    published: string[],
-    key: string,
-    event: { type: string } & Record<string, unknown>,
-  ) {
+  private async publish(event: PendingEvent) {
     const jitter = Math.random() * this.config.PUBLISH_JITTER_MS;
     if (jitter > 0) await sleep(jitter);
-    await this.producer.publish(this.config.KAFKA_TOPIC, key, {
-      ...event,
+    await this.producer.publish(this.config.KAFKA_TOPIC, event.key, {
+      ...event.value,
       occurredAt: new Date().toISOString(),
     });
-    published.push(event.type);
-    this.metrics.eventsPublished.inc({ type: event.type });
+    this.metrics.eventsPublished.inc({ type: event.value.type });
   }
 
   private maybeFail() {
@@ -191,31 +186,66 @@ export class ConversationsService {
   }
 
   /**
-   * `published` collects the types of events sent to Kafka inside this transaction.
-   * If the transaction then rolls back, those events are phantoms (bug 2).
+   * Runs `fn` in a transaction. `fn` hands its events to `emit`; PUBLISH_MODE decides
+   * when they are really sent, and FAIL_RATE injects one failure at the worst spot:
+   *
+   *   before_commit: BEGIN → fn (send now) → maybeFail → COMMIT
+   *                  failure = rollback after the send → phantom events (bug 2)
+   *   after_commit:  BEGIN → fn (queue)    → COMMIT → maybeFail → send
+   *                  failure = "crash" after the commit → lost events (bug 2, mirrored)
    */
   private async inTransaction<T>(
     op: 'create' | 'update',
-    fn: (client: pg.PoolClient, published: string[]) => Promise<T>,
+    fn: (client: pg.PoolClient, emit: Emit) => Promise<T>,
   ): Promise<T> {
+    const afterCommit = this.config.PUBLISH_MODE === 'after_commit';
+    const pending: PendingEvent[] = [];
+    const sent: string[] = [];
+    const emit: Emit = async (key, value) => {
+      if (afterCommit) {
+        pending.push({ key, value });
+        return;
+      }
+      await this.publish({ key, value });
+      sent.push(value.type);
+    };
+
     const client = await this.pool.connect();
-    const published: string[] = [];
+    let result: T;
     try {
       await client.query('BEGIN');
-      const result = await fn(client, published);
+      result = await fn(client, emit);
+      if (!afterCommit) this.maybeFail(); // the event is out, the commit is not
       await client.query('COMMIT');
       this.metrics.transactions.inc({ op, outcome: 'commit' });
-      return result;
     } catch (e) {
       await client.query('ROLLBACK');
       this.metrics.transactions.inc({ op, outcome: 'rollback' });
-      for (const type of published) this.metrics.phantomEvents.inc({ type });
+      for (const type of sent) this.metrics.phantomEvents.inc({ type });
       throw e;
     } finally {
       client.release();
     }
+
+    // after_commit only (otherwise `pending` is empty). The row lock is gone, so a
+    // concurrent update of the same conversation may be sent before ours.
+    try {
+      if (pending.length) this.maybeFail(); // the commit is in, the event is not
+    } catch (e) {
+      for (const p of pending)
+        this.metrics.lostEvents.inc({ type: p.value.type });
+      throw e;
+    }
+    for (const p of pending) await this.publish(p);
+    return result;
   }
 }
+
+interface PendingEvent {
+  key: string;
+  value: { type: string } & Record<string, unknown>;
+}
+type Emit = (key: string, value: PendingEvent['value']) => Promise<void>;
 
 const EVENT_TYPES = [
   'ConversationOpened',

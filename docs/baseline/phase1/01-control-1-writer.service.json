@@ -1,0 +1,13 @@
+{
+  "scenario": "01-control-1-writer",
+  "writers": 1,
+  "knobs": "none",
+  "runId": "42-mxdq1jip",
+  "phantomEvents": 0,
+  "lostEvents": 0,
+  "serverLostUpdates": 0,
+  "rollbacks": 0,
+  "commits": 800,
+  "eventsPublished": 800,
+  "http5xx": 0
+}

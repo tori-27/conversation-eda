@@ -1,0 +1,48 @@
+checker: scope run 42-mxdq4cdm
+
+Read 200 rows from Postgres, 938 events from Kafka.
+Conversations seen (in either place): 200
+
+  DIVERGED                  172 of 200  (86.0%)
+    missing-row             0   phantom create: events, no row
+    missing-events          40   row, but no event ever published (lost create)
+    snapshot-mismatch       28   last event's state != row, of which:
+      final-state-not-last    0   row's state was published, then something else (phantom / reorder)
+      final-state-unpublished 28   row's state never published (lost event)
+    typed-divergence        128   a by-type consumer ends != row
+
+  Evidence in the event log:
+    lost updates            205 events in 134 conversations  (wrote back a value another write changed)
+    out of order            0 events in 0 conversations  (event before the one it was based on)
+    broken chain            356 events in 158 conversations  (before != previous after)
+
+Examples:
+  5e011d86-c0ed-4f4c-8c32-cacb7a086ee9  [missing-events]
+    events:        none
+    postgres:      OPEN/∅/∅  @2026-12-07T20:29:20.238Z
+    last after:    none
+    typed replay:  none   (status/agent/queue)
+  a944f5e4-5af1-48e7-aff8-8698e98dd93b  [missing-events]
+    events:        none
+    postgres:      OPEN/∅/∅  @2026-12-07T20:29:20.237Z
+    last after:    none
+    typed replay:  none   (status/agent/queue)
+  0e68e311-fa23-4a91-8d5f-2b1a36587158  [missing-events]
+    events:        none
+    postgres:      OPEN/∅/∅  @2026-12-07T20:29:20.232Z
+    last after:    none
+    typed replay:  none   (status/agent/queue)
+  35272064-01f0-4162-8b24-2bf54625480b  [missing-events]
+    events:        none
+    postgres:      OPEN/∅/∅  @2026-12-07T20:29:20.233Z
+    last after:    none
+    typed replay:  none   (status/agent/queue)
+  56d18c60-359e-4a83-af0f-ea6cf19c287d  [missing-events]
+    events:        none
+    postgres:      OPEN/∅/∅  @2026-12-07T20:29:20.238Z
+    last after:    none
+    typed replay:  none   (status/agent/queue)
+
+Wrote /Users/dmytroposlavskyi/Workstation/learning/EDA/conversation-eda/docs/baseline/phase1/07-after-commit-fail.checker.json
+
+Pushed to http://localhost:9091 (Grafana: "Checker" row).

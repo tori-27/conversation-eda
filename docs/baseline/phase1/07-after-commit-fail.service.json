@@ -1,0 +1,13 @@
+{
+  "scenario": "07-after-commit-fail",
+  "writers": 2,
+  "knobs": "PUBLISH_MODE=after_commit FAIL_RATE=0.2",
+  "runId": "42-mxdq4cdm",
+  "phantomEvents": 0,
+  "lostEvents": 222,
+  "serverLostUpdates": 467,
+  "rollbacks": 0,
+  "commits": 1160,
+  "eventsPublished": 938,
+  "http5xx": 222
+}

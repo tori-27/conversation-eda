@@ -8,7 +8,7 @@ ANALYTICS_DIR := consumers/analytics
 UV := uv --directory $(ANALYTICS_DIR)
 
 .DEFAULT_GOAL := help
-.PHONY: help install dev lint format typecheck test check up down logs psql topic-create obs-up obs-down chaos checker
+.PHONY: help install dev lint format typecheck test check up down logs psql topic-create obs-up obs-down chaos checker baseline
 
 help: ## List available targets
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z0-9_-]+:.*?## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -65,10 +65,15 @@ obs-up: ## Start Prometheus, Kafka exporter and Grafana (http://localhost:3001)
 obs-down: ## Stop the observability containers only
 	$(COMPOSE) --profile obs stop prometheus kafka-exporter pushgateway grafana
 
+LABEL ?= phase1
+
 ## --- Experiments -----------------------------------------------------------
 
 chaos: ## Load the API with concurrent writers (ARGS="--conversations 200 --rounds 3 --writers 2 --seed 42")
 	pnpm --filter @conversations-eda/chaos start $(ARGS)
 
 checker: ## Compare Postgres with Kafka (RUN_ID=<id from chaos>; empty = all conversations)
-	RUN_ID=$(RUN_ID) pnpm --filter @conversations-eda/checker start
+	RUN_ID=$(RUN_ID) pnpm --filter @conversations-eda/checker start $(ARGS)
+
+baseline: ## Run the fixed chaos scenario matrix, save checker numbers to docs/baseline/$(LABEL)
+	./scripts/baseline.sh $(LABEL)

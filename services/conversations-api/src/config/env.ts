@@ -10,6 +10,11 @@ const envSchema = z.object({
   RACE_DELAY_MS: nonNegativeNumber,
   FAIL_RATE: nonNegativeNumber.pipe(z.number().max(1)),
   PUBLISH_JITTER_MS: nonNegativeNumber,
+  // before_commit: send to Kafka inside the transaction (phantom events on rollback).
+  // after_commit: send after COMMIT (lost events on crash, out-of-order events).
+  PUBLISH_MODE: z
+    .enum(['before_commit', 'after_commit'])
+    .default('before_commit'),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

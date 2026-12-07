@@ -62,6 +62,15 @@ export class MetricsService {
     registers: [this.registry],
   });
 
+  // PUBLISH_MODE=after_commit: the transaction committed, then the "process crashed"
+  // before the event was sent. The change exists in the DB, Kafka never hears of it.
+  readonly lostEvents = new Counter({
+    name: 'conversations_lost_events_total',
+    help: 'Events of committed transactions that were never published',
+    labelNames: ['type'] as const,
+    registers: [this.registry],
+  });
+
   constructor(@Inject(APP_CONFIG) config: AppConfig) {
     collectDefaultMetrics({ register: this.registry });
 
@@ -75,5 +84,10 @@ export class MetricsService {
     chaos.set({ knob: 'RACE_DELAY_MS' }, config.RACE_DELAY_MS);
     chaos.set({ knob: 'FAIL_RATE' }, config.FAIL_RATE);
     chaos.set({ knob: 'PUBLISH_JITTER_MS' }, config.PUBLISH_JITTER_MS);
+    // 0 = before_commit, 1 = after_commit
+    chaos.set(
+      { knob: 'PUBLISH_AFTER_COMMIT' },
+      config.PUBLISH_MODE === 'after_commit' ? 1 : 0,
+    );
   }
 }

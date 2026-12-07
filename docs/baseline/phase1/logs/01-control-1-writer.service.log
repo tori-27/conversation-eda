@@ -1,0 +1,28 @@
+[32m[Nest] 528  - [39m12/07/2026, 9:27:09 PM [32m    LOG[39m [38;5;3m[NestFactory] [39m[32mStarting Nest application...[39m
+[32m[Nest] 528  - [39m12/07/2026, 9:27:09 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mConfigModule dependencies initialized[39m[38;5;3m +5ms[39m
+[32m[Nest] 528  - [39m12/07/2026, 9:27:09 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAppModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 528  - [39m12/07/2026, 9:27:09 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mKafkaModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 528  - [39m12/07/2026, 9:27:09 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mDatabaseModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 528  - [39m12/07/2026, 9:27:09 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mMetricsModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 528  - [39m12/07/2026, 9:27:09 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mConversationsModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 528  - [39m12/07/2026, 9:27:09 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mHealthController {/health}:[39m[38;5;3m +3ms[39m
+[32m[Nest] 528  - [39m12/07/2026, 9:27:09 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/health, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 528  - [39m12/07/2026, 9:27:09 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mMetricsController {/metrics}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 528  - [39m12/07/2026, 9:27:09 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/metrics, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 528  - [39m12/07/2026, 9:27:09 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mConversationsController {/conversations}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 528  - [39m12/07/2026, 9:27:09 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/conversations, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 528  - [39m12/07/2026, 9:27:09 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/conversations/:id, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 528  - [39m12/07/2026, 9:27:09 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/conversations/:id, PUT} route[39m[38;5;3m +0ms[39m
+{
+  message: 'Producer connected',
+  name: 'conversations-service#producer-1',
+  fac: 'BINDING',
+  timestamp: 1796675229268
+}
+[32m[Nest] 528  - [39m12/07/2026, 9:27:09 PM [32m    LOG[39m [38;5;3m[NestApplication] [39m[32mNest application successfully started[39m[38;5;3m +169ms[39m
+{
+  message: 'Producer disconnected',
+  name: 'conversations-service#producer-1',
+  fac: 'BINDING',
+  timestamp: 1796675248079
+}

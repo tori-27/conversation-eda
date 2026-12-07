@@ -1,0 +1,48 @@
+checker: scope run 42-mxdq2dq2
+
+Read 200 rows from Postgres, 1400 events from Kafka.
+Conversations seen (in either place): 200
+
+  DIVERGED                  150 of 200  (75.0%)
+    missing-row             0   phantom create: events, no row
+    missing-events          0   row, but no event ever published (lost create)
+    snapshot-mismatch       0   last event's state != row, of which:
+      final-state-not-last    0   row's state was published, then something else (phantom / reorder)
+      final-state-unpublished 0   row's state never published (lost event)
+    typed-divergence        150   a by-type consumer ends != row
+
+  Evidence in the event log:
+    lost updates            316 events in 180 conversations  (wrote back a value another write changed)
+    out of order            0 events in 0 conversations  (event before the one it was based on)
+    broken chain            598 events in 200 conversations  (before != previous after)
+
+Examples:
+  126247af-1f2f-476f-88bb-60226e6a2840  [typed-divergence]
+    events:        ConversationOpened → ConversationAssigned → ConversationRequeued → ConversationWaiting → ConversationSolved → ConversationAssigned → ConversationRequeued
+    postgres:      SOLVED/∅/∅  @2026-12-07T20:27:49.199Z
+    last after:    SOLVED/∅/∅  @2026-12-07T20:27:49.199Z
+    typed replay:  SOLVED/a1/∅   (status/agent/queue)
+  d2afae45-0719-4064-83fa-c0da9ec17710  [typed-divergence]
+    events:        ConversationOpened → ConversationSolved → ConversationAssigned → ConversationRequeued → ConversationAssigned → ConversationUpdated → ConversationUpdated
+    postgres:      OPEN/a5/∅  @2026-12-07T20:27:49.252Z
+    last after:    OPEN/a5/∅  @2026-12-07T20:27:49.252Z
+    typed replay:  SOLVED/a5/billing   (status/agent/queue)
+  ab22dedf-784b-4b31-9661-9433f4a49b48  [typed-divergence]
+    events:        ConversationOpened → ConversationUpdated → ConversationUpdated → ConversationAssigned → ConversationRequeued → ConversationRequeued → ConversationAssigned
+    postgres:      OPEN/a2/support  @2026-12-07T20:27:49.252Z
+    last after:    OPEN/a2/support  @2026-12-07T20:27:49.252Z
+    typed replay:  OPEN/a2/billing   (status/agent/queue)
+  ad7481c8-c1f6-4ef9-af8b-2d9a8e456d60  [typed-divergence]
+    events:        ConversationOpened → ConversationAssigned → ConversationRequeued → ConversationRequeued → ConversationAssigned → ConversationUpdated → ConversationSolved
+    postgres:      SOLVED/a1/billing  @2026-12-07T20:27:49.259Z
+    last after:    SOLVED/a1/billing  @2026-12-07T20:27:49.259Z
+    typed replay:  SOLVED/a1/support   (status/agent/queue)
+  5ab733cc-e0cd-4a06-931b-b476feee93db  [typed-divergence]
+    events:        ConversationOpened → ConversationSolved → ConversationSolved → ConversationReopened → ConversationRequeued → ConversationUpdated → ConversationRequeued
+    postgres:      SOLVED/∅/∅  @2026-12-07T20:27:49.261Z
+    last after:    SOLVED/∅/∅  @2026-12-07T20:27:49.261Z
+    typed replay:  OPEN/∅/∅   (status/agent/queue)
+
+Wrote /Users/dmytroposlavskyi/Workstation/learning/EDA/conversation-eda/docs/baseline/phase1/03-race-delay.checker.json
+
+Pushed to http://localhost:9091 (Grafana: "Checker" row).

@@ -1,0 +1,13 @@
+chaos run 42-mxdq3wyz: 200 conversations, 3 rounds × 2 concurrent writers, concurrency 20, think 0ms, seed 42
+  50/200
+  100/200
+  150/200
+  200/200
+
+Done in 1.7s
+  POST /conversations       201×200
+  GET  /conversations/:id   200×1200
+  PUT  /conversations/:id   200×1200
+
+Verify this run:
+  make checker RUN_ID=42-mxdq3wyz

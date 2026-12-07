@@ -1,0 +1,48 @@
+checker: scope run 42-mxdq1yfg
+
+Read 200 rows from Postgres, 1400 events from Kafka.
+Conversations seen (in either place): 200
+
+  DIVERGED                  161 of 200  (80.5%)
+    missing-row             0   phantom create: events, no row
+    missing-events          0   row, but no event ever published (lost create)
+    snapshot-mismatch       0   last event's state != row, of which:
+      final-state-not-last    0   row's state was published, then something else (phantom / reorder)
+      final-state-unpublished 0   row's state never published (lost event)
+    typed-divergence        161   a by-type consumer ends != row
+
+  Evidence in the event log:
+    lost updates            333 events in 183 conversations  (wrote back a value another write changed)
+    out of order            0 events in 0 conversations  (event before the one it was based on)
+    broken chain            571 events in 200 conversations  (before != previous after)
+
+Examples:
+  53563d1b-b208-49a1-9602-c1572c9aeeaa  [typed-divergence]
+    events:        ConversationOpened → ConversationSolved → ConversationUpdated → ConversationRequeued → ConversationAssigned → ConversationUpdated → ConversationUpdated
+    postgres:      OPEN/a1/∅  @2026-12-07T20:27:29.337Z
+    last after:    OPEN/a1/∅  @2026-12-07T20:27:29.337Z
+    typed replay:  SOLVED/a1/billing   (status/agent/queue)
+  1e473947-1705-47ce-b268-6ede7892acc5  [typed-divergence]
+    events:        ConversationOpened → ConversationSolved → ConversationUpdated → ConversationRequeued → ConversationRequeued → ConversationAssigned → ConversationUpdated
+    postgres:      OPEN/∅/billing  @2026-12-07T20:27:29.934Z
+    last after:    OPEN/∅/billing  @2026-12-07T20:27:29.934Z
+    typed replay:  SOLVED/a1/billing   (status/agent/queue)
+  091d6f25-fa8a-4d5f-90d5-41cc5bf6b273  [typed-divergence]
+    events:        ConversationOpened → ConversationRequeued → ConversationUpdated → ConversationSolved → ConversationAssigned → ConversationAssigned → ConversationSolved
+    postgres:      SOLVED/a5/∅  @2026-12-07T20:27:29.815Z
+    last after:    SOLVED/a5/∅  @2026-12-07T20:27:29.815Z
+    typed replay:  SOLVED/a1/support   (status/agent/queue)
+  9733eddb-ad91-432e-935c-a25ca90e6883  [typed-divergence]
+    events:        ConversationOpened → ConversationUpdated → ConversationAssigned → ConversationSolved → ConversationRequeued → ConversationAssigned → ConversationAssigned
+    postgres:      OPEN/∅/billing  @2026-12-07T20:27:29.024Z
+    last after:    OPEN/∅/billing  @2026-12-07T20:27:29.024Z
+    typed replay:  SOLVED/∅/billing   (status/agent/queue)
+  50b7bca2-d977-459e-916a-bf4e9e477fb6  [typed-divergence]
+    events:        ConversationOpened → ConversationWaiting → ConversationSolved → ConversationAssigned → ConversationRequeued → ConversationWaiting → ConversationUpdated
+    postgres:      SOLVED/∅/vip  @2026-12-07T20:27:29.019Z
+    last after:    SOLVED/∅/vip  @2026-12-07T20:27:29.019Z
+    typed replay:  WAITING/a4/vip   (status/agent/queue)
+
+Wrote /Users/dmytroposlavskyi/Workstation/learning/EDA/conversation-eda/docs/baseline/phase1/02-concurrent-writers.checker.json
+
+Pushed to http://localhost:9091 (Grafana: "Checker" row).

@@ -1,0 +1,13 @@
+{
+  "scenario": "03-race-delay",
+  "writers": 2,
+  "knobs": "RACE_DELAY_MS=50",
+  "runId": "42-mxdq2dq2",
+  "phantomEvents": 0,
+  "lostEvents": 0,
+  "serverLostUpdates": 598,
+  "rollbacks": 0,
+  "commits": 1400,
+  "eventsPublished": 1400,
+  "http5xx": 0
+}

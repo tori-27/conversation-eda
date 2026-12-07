@@ -12,7 +12,32 @@
     "to": "now"
   },
   "templating": {
-    "list": []
+    "list": [
+      {
+        "type": "query",
+        "name": "instance",
+        "label": "Service instance",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(conversations_chaos_config, instance)",
+          "refId": "v"
+        },
+        "definition": "label_values(conversations_chaos_config, instance)",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": false,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "sort": 1
+      }
+    ]
   },
   "annotations": {
     "list": []
@@ -43,7 +68,7 @@
       "gridPos": {
         "x": 0,
         "y": 1,
-        "w": 6,
+        "w": 4,
         "h": 5
       },
       "targets": [
@@ -52,7 +77,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(conversations_phantom_events_total)",
+          "expr": "sum(conversations_phantom_events_total{instance=~\"$instance\"})",
           "legendFormat": "phantom",
           "instant": true,
           "range": false,
@@ -97,17 +122,17 @@
     },
     {
       "type": "stat",
-      "title": "Lost updates",
-      "description": "PUTs that overwrote a concurrent write they had not read. Raise RACE_DELAY_MS and send two PUTs at once.",
+      "title": "Stale reads (server-side probe)",
+      "description": "UPDATEs whose row changed between the service's own SELECT and the UPDATE (it overwrote a write it had not read). Same number as the checker's \"broken chain\". Not every stale read loses data: see \"lost updates\" in the checker row.",
       "id": 3,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 6,
+        "x": 4,
         "y": 1,
-        "w": 6,
+        "w": 4,
         "h": 5
       },
       "targets": [
@@ -116,7 +141,71 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(conversations_lost_updates_total)",
+          "expr": "sum(conversations_lost_updates_total{instance=~\"$instance\"})",
+          "legendFormat": "stale",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Lost events (after_commit)",
+      "description": "PUBLISH_MODE=after_commit: the transaction committed, then the injected failure (FAIL_RATE) hit before the send. The change is in Postgres, Kafka never sees it.",
+      "id": 25,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 1,
+        "w": 4,
+        "h": 5
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(conversations_lost_events_total{instance=~\"$instance\"})",
           "legendFormat": "lost",
           "instant": true,
           "range": false,
@@ -171,7 +260,7 @@
       "gridPos": {
         "x": 12,
         "y": 1,
-        "w": 6,
+        "w": 4,
         "h": 5
       },
       "targets": [
@@ -180,7 +269,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (op) (conversations_transactions_total{outcome=\"rollback\"})",
+          "expr": "sum by (op) (conversations_transactions_total{outcome=\"rollback\",instance=~\"$instance\"})",
           "legendFormat": "{{op}}",
           "instant": true,
           "range": false,
@@ -225,17 +314,17 @@
     },
     {
       "type": "stat",
-      "title": "Chaos knobs (current run)",
-      "description": "Fault-injection settings the service was started with. Change them in .env and restart make dev.",
+      "title": "Chaos knobs (this instance)",
+      "description": "Settings of the running instance. PUBLISH_AFTER_COMMIT: 0 = PUBLISH_MODE=before_commit, 1 = after_commit.",
       "id": 5,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 18,
+        "x": 16,
         "y": 1,
-        "w": 6,
+        "w": 8,
         "h": 5
       },
       "targets": [
@@ -244,7 +333,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "conversations_chaos_config",
+          "expr": "max by (knob) (conversations_chaos_config{instance=~\"$instance\"})",
           "legendFormat": "{{knob}}",
           "instant": true,
           "range": false,
@@ -275,11 +364,11 @@
           "fields": "",
           "values": false
         },
-        "colorMode": "background",
+        "colorMode": "none",
         "graphMode": "none",
         "textMode": "value_and_name",
         "justifyMode": "auto",
-        "orientation": "auto"
+        "orientation": "horizontal"
       }
     },
     {
@@ -382,7 +471,7 @@
       "gridPos": {
         "x": 6,
         "y": 7,
-        "w": 3,
+        "w": 4,
         "h": 5
       },
       "targets": [
@@ -437,16 +526,16 @@
     {
       "type": "stat",
       "title": "By reason",
-      "description": "missing row = phantom create. snapshot mismatch = phantom update. typed divergence = a by-type consumer ends in the wrong state (lost updates, guessed events). missing events = row without any event.",
+      "description": "Conversations per reason (one can have several). \"final state ...\" split the snapshot mismatch: was the row's state published but followed by another event, or never published at all?",
       "id": 22,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 9,
-        "y": 7,
-        "w": 9,
+        "x": 0,
+        "y": 12,
+        "w": 24,
         "h": 5
       },
       "targets": [
@@ -456,7 +545,7 @@
             "uid": "prometheus"
           },
           "expr": "checker_missing_rows{job=\"checker\"}",
-          "legendFormat": "missing row",
+          "legendFormat": "missing row (phantom create)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -466,11 +555,33 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "checker_snapshot_mismatch{job=\"checker\"}",
-          "legendFormat": "snapshot mismatch",
+          "expr": "checker_missing_events{job=\"checker\"}",
+          "legendFormat": "missing events (lost create)",
           "instant": true,
           "range": false,
           "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "checker_final_state_not_last{job=\"checker\"}",
+          "legendFormat": "final state not last (phantom / reorder)",
+          "instant": true,
+          "range": false,
+          "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "checker_final_state_unpublished{job=\"checker\"}",
+          "legendFormat": "final state unpublished (lost event)",
+          "instant": true,
+          "range": false,
+          "refId": "D"
         },
         {
           "datasource": {
@@ -481,18 +592,7 @@
           "legendFormat": "typed divergence",
           "instant": true,
           "range": false,
-          "refId": "C"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "checker_missing_events{job=\"checker\"}",
-          "legendFormat": "missing events",
-          "instant": true,
-          "range": false,
-          "refId": "D"
+          "refId": "E"
         }
       ],
       "fieldConfig": {
@@ -533,17 +633,17 @@
     },
     {
       "type": "stat",
-      "title": "Broken event chains",
-      "description": "Events whose before is not the previous event's after: stale reads or phantoms in between.",
+      "title": "Event-log evidence (events)",
+      "description": "Lost update: a stale write put back a value the previous write had changed. Out of order: an event sits before the event it was computed from. Broken chain: before != previous after.",
       "id": 23,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 18,
+        "x": 10,
         "y": 7,
-        "w": 3,
+        "w": 10,
         "h": 5
       },
       "targets": [
@@ -552,8 +652,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "checker_broken_chain_events{job=\"checker\"}",
-          "legendFormat": "events",
+          "expr": "checker_lost_update_events{job=\"checker\"}",
+          "legendFormat": "lost updates",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -563,11 +663,22 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "checker_broken_chain_conversations{job=\"checker\"}",
-          "legendFormat": "conversations",
+          "expr": "checker_out_of_order_events{job=\"checker\"}",
+          "legendFormat": "out of order",
           "instant": true,
           "range": false,
           "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "checker_broken_chain_events{job=\"checker\"}",
+          "legendFormat": "broken chain",
+          "instant": true,
+          "range": false,
+          "refId": "C"
         }
       ],
       "fieldConfig": {
@@ -616,9 +727,9 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 21,
+        "x": 20,
         "y": 7,
-        "w": 3,
+        "w": 4,
         "h": 5
       },
       "targets": [
@@ -660,7 +771,7 @@
         },
         "colorMode": "background",
         "graphMode": "none",
-        "textMode": "value_and_name",
+        "textMode": "value",
         "justifyMode": "auto",
         "orientation": "auto"
       }
@@ -672,7 +783,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 12,
+        "y": 17,
         "w": 24,
         "h": 1
       },
@@ -689,7 +800,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 13,
+        "y": 18,
         "w": 6,
         "h": 5
       },
@@ -749,7 +860,7 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 13,
+        "y": 18,
         "w": 6,
         "h": 5
       },
@@ -809,7 +920,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 13,
+        "y": 18,
         "w": 6,
         "h": 5
       },
@@ -819,7 +930,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(conversations_events_published_total{type=\"ConversationOpened\"})",
+          "expr": "sum(conversations_events_published_total{type=\"ConversationOpened\",instance=~\"$instance\"})",
           "legendFormat": "ConversationOpened sent",
           "instant": true,
           "range": false,
@@ -830,7 +941,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(conversations_transactions_total{op=\"create\",outcome=\"commit\"})",
+          "expr": "sum(conversations_transactions_total{op=\"create\",outcome=\"commit\",instance=~\"$instance\"})",
           "legendFormat": "creates committed",
           "instant": true,
           "range": false,
@@ -879,7 +990,7 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 13,
+        "y": 18,
         "w": 6,
         "h": 5
       },
@@ -923,7 +1034,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 18,
+        "y": 23,
         "w": 24,
         "h": 1
       },
@@ -940,7 +1051,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 19,
+        "y": 24,
         "w": 12,
         "h": 8
       },
@@ -950,7 +1061,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (status) (rate(http_requests_total[$__rate_interval]))",
+          "expr": "sum by (status) (rate(http_requests_total{instance=~\"$instance\"}[$__rate_interval]))",
           "legendFormat": "{{status}}",
           "instant": false,
           "range": true,
@@ -992,7 +1103,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 19,
+        "y": 24,
         "w": 12,
         "h": 8
       },
@@ -1002,7 +1113,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, route) (rate(http_request_duration_seconds_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le, route) (rate(http_request_duration_seconds_bucket{instance=~\"$instance\"}[$__rate_interval])))",
           "legendFormat": "{{route}}",
           "instant": false,
           "range": true,
@@ -1044,7 +1155,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 27,
+        "y": 32,
         "w": 12,
         "h": 8
       },
@@ -1054,7 +1165,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (type) (rate(conversations_events_published_total[$__rate_interval]))",
+          "expr": "sum by (type) (rate(conversations_events_published_total{instance=~\"$instance\"}[$__rate_interval]))",
           "legendFormat": "{{type}}",
           "instant": false,
           "range": true,
@@ -1096,7 +1207,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 27,
+        "y": 32,
         "w": 12,
         "h": 8
       },
@@ -1106,7 +1217,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (op, outcome) (rate(conversations_transactions_total[$__rate_interval]))",
+          "expr": "sum by (op, outcome) (rate(conversations_transactions_total{instance=~\"$instance\"}[$__rate_interval]))",
           "legendFormat": "{{op}} {{outcome}}",
           "instant": false,
           "range": true,
@@ -1144,7 +1255,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 35,
+        "y": 40,
         "w": 24,
         "h": 1
       },
@@ -1161,7 +1272,7 @@
       "description": "Key = conversation id, so one conversation always lands in the same partition.",
       "gridPos": {
         "x": 0,
-        "y": 36,
+        "y": 41,
         "w": 8,
         "h": 9
       },
@@ -1208,7 +1319,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 36,
+        "y": 41,
         "w": 16,
         "h": 9
       },

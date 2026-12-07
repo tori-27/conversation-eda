@@ -1,0 +1,21 @@
+checker: scope run 42-mxdq1jip
+
+Read 200 rows from Postgres, 800 events from Kafka.
+Conversations seen (in either place): 200
+
+  DIVERGED                  0 of 200  (0.0%)
+    missing-row             0   phantom create: events, no row
+    missing-events          0   row, but no event ever published (lost create)
+    snapshot-mismatch       0   last event's state != row, of which:
+      final-state-not-last    0   row's state was published, then something else (phantom / reorder)
+      final-state-unpublished 0   row's state never published (lost event)
+    typed-divergence        0   a by-type consumer ends != row
+
+  Evidence in the event log:
+    lost updates            0 events in 0 conversations  (wrote back a value another write changed)
+    out of order            0 events in 0 conversations  (event before the one it was based on)
+    broken chain            0 events in 0 conversations  (before != previous after)
+
+Wrote /Users/dmytroposlavskyi/Workstation/learning/EDA/conversation-eda/docs/baseline/phase1/01-control-1-writer.checker.json
+
+Pushed to http://localhost:9091 (Grafana: "Checker" row).
